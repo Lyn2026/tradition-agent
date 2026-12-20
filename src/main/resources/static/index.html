@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TraditionAgent 调试台</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --line: #30363d;
+    --text: #e6edf3;
+    --dim: #8b949e;
+    --accent: #58a6ff;
+    --ok: #3fb950;
+    --err: #f85149;
+    --warn: #d29922;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px;
+    background: rgba(13, 17, 23, .92);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(8px);
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .3px; }
+  header .meta { color: var(--dim); font-size: 12px; }
+  header .meta span { margin-right: 14px; }
+  main {
+    max-width: 1080px; margin: 0 auto; padding: 20px;
+    display: grid; grid-template-columns: 380px 1fr; gap: 18px;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px;
+  }
+  .card h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .8px;
+    color: var(--dim); margin: 0 0 12px; font-weight: 600;
+  }
+  label { display: block; font-size: 12px; color: var(--dim); margin: 10px 0 6px; }
+  input, textarea {
+    width: 100%; background: #0d1117; color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 10px; font: inherit;
+  }
+  textarea { min-height: 96px; resize: vertical; }
+  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  .row { display: flex; gap: 8px; margin-top: 14px; }
+  button {
+    flex: 1; padding: 9px 14px; border-radius: 6px; border: 1px solid var(--line);
+    background: #21262d; color: var(--text); font: inherit; cursor: pointer;
+    transition: .15s;
+  }
+  button:hover { background: #30363d; }
+  button.primary { background: #1f6feb; border-color: #1f6feb; }
+  button.primary:hover { background: #388bfd; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .hint { font-size: 12px; color: var(--dim); margin-top: 10px; }
+  .hint code { background: #0d1117; padding: 1px 5px; border-radius: 4px; color: var(--accent); }
+
+  .answer {
+    white-space: pre-wrap; word-break: break-word;
+    background: #0d1117; border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px; min-height: 60px;
+  }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .pill {
+    font-size: 12px; padding: 3px 9px; border-radius: 99px;
+    border: 1px solid var(--line); color: var(--dim);
+  }
+  .pill.ok { color: var(--ok); border-color: rgba(63,185,80,.4); }
+  .pill.err { color: var(--err); border-color: rgba(248,81,73,.4); }
+  .pill.warn { color: var(--warn); border-color: rgba(210,153,34,.4); }
+
+  .steps { list-style: none; padding: 0; margin: 0; }
+  .steps li {
+    border-left: 2px solid var(--line); padding: 8px 0 8px 14px; position: relative;
+  }
+  .steps li::before {
+    content: ''; position: absolute; left: -5px; top: 14px;
+    width: 8px; height: 8px; border-radius: 50%; background: var(--dim);
+  }
+  .steps li.model::before { background: var(--accent); }
+  .steps li.tool::before { background: var(--ok); }
+  .steps li.skill::before { background: #a371f7; }
+  .steps .head { display: flex; align-items: baseline; gap: 10px; font-size: 13px; }
+  .steps .name { font-weight: 600; }
+  .steps .name.tool { color: var(--ok); }
+  .steps .name.model { color: var(--accent); }
+  .steps .name.skill { color: #a371f7; }
+  .steps .ms { color: var(--dim); font-size: 12px; margin-left: auto; }
+  .steps pre {
+    margin: 6px 0 0; padding: 8px 10px; background: #0d1117;
+    border: 1px solid var(--line); border-radius: 6px;
+    font: 12px/1.5 ui-monospace, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-word; color: #c9d1d9;
+    max-height: 220px; overflow: auto;
+  }
+  details { margin-top: 14px; }
+  details summary { cursor: pointer; color: var(--dim); font-size: 12px; }
+  details pre {
+    margin-top: 8px; padding: 10px; background: #0d1117;
+    border: 1px solid var(--line); border-radius: 6px;
+    font: 12px/1.5 ui-monospace, Consolas, monospace;
+    max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  .empty { color: var(--dim); font-size: 13px; padding: 20px 0; text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>TraditionAgent 调试台</h1>
+  <div class="meta" id="meta">
+    <span>加载中…</span>
+  </div>
+</header>
+
+<main>
+  <!-- ===== 左：输入 ===== -->
+  <section class="card">
+    <h2>Request</h2>
+
+    <label for="session">sessionId（记忆按它隔离）</label>
+    <input id="session" value="web-1" autocomplete="off">
+
+    <label for="message">message</label>
+    <textarea id="message">工作区里有哪些文件？</textarea>
+
+    <div class="row">
+      <button class="primary" id="send">发送 (POST /api/agent/run)</button>
+    </div>
+    <div class="row">
+      <button id="clear">清空记忆</button>
+      <button id="tools">看工具 Schema</button>
+      <button id="reload">重载技能</button>
+    </div>
+    <p class="hint" id="skillMsg"></p>
+
+    <p class="hint">
+      想看"模型有没有真调工具"，看右边 <code>kind=tool</code> 那几条。
+      同一 session 重复问同一件事，模型会复用记忆不再调工具，换 <code>sessionId</code> 即可。
+    </p>
+  </section>
+
+  <!-- ===== 右：结果 ===== -->
+  <section class="card">
+    <h2>Response</h2>
+    <div id="stats" class="stats"></div>
+    <div class="answer" id="answer"><span class="empty">还没有请求</span></div>
+
+    <h2 style="margin-top:20px">Trace</h2>
+    <ul class="steps" id="steps"></ul>
+
+    <details>
+      <summary>原始 JSON</summary>
+      <pre id="raw"></pre>
+    </details>
+  </section>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  // 顶部元信息：模型 / 工具
+  async function loadInfo() {
+    try {
+      const info = await (await fetch('/api/agent/info')).json();
+      $('meta').innerHTML =
+        '<span>model: ' + esc(info.model) + '</span>' +
+        '<span>steps≤' + esc(info.maxSteps) + '</span>' +
+        '<span>tools: ' + esc((info.tools || []).join(', ')) + '</span>';
+    } catch (e) {
+      $('meta').innerHTML = '<span style="color:var(--err)">无法连接 /api/agent/info</span>';
+    }
+  }
+
+  function renderStats(d) {
+    const cls = d.finished ? 'ok' : 'warn';
+    const toolCount = (d.steps || []).filter((s) => s.kind === 'tool').length;
+    $('stats').innerHTML =
+      '<span class="pill ' + cls + '">' + esc(d.finishReason || (d.finished ? 'ANSWER' : '未完成')) + '</span>' +
+      '<span class="pill">turns=' + d.turns + '</span>' +
+      '<span class="pill">tool_calls=' + toolCount + '</span>' +
+      '<span class="pill">tokens=' + d.promptTokens + '/' + d.completionTokens + '</span>' +
+      '<span class="pill">' + d.latencyMs + ' ms</span>';
+  }
+
+  function renderSteps(steps) {
+    const ul = $('steps');
+    ul.innerHTML = '';
+    (steps || []).forEach((s) => {
+      const li = document.createElement('li');
+      li.className = s.kind;
+      const input = s.kind === 'tool'
+        ? '<pre>args: ' + esc(s.input) + '\nresult: ' + esc(s.output) + '</pre>'
+        : '<pre>' + esc(s.output) + '</pre>';
+      li.innerHTML =
+        '<div class="head">' +
+          '<span class="name ' + s.kind + '">' + esc(s.name) + '</span>' +
+          '<span style="color:var(--dim);font-size:12px">' + s.kind + ' · step ' + s.step + '</span>' +
+          '<span class="ms">' + s.latencyMs + ' ms</span>' +
+        '</div>' + input;
+      ul.appendChild(li);
+    });
+  }
+
+  async function run() {
+    const btn = $('send');
+    const message = $('message').value.trim();
+    if (!message) return;
+
+    btn.disabled = true;
+    btn.textContent = '运行中…';
+    $('answer').innerHTML = '<span class="empty">等待模型…</span>';
+    $('steps').innerHTML = '';
+    $('stats').innerHTML = '';
+    $('raw').textContent = '';
+
+    const t0 = performance.now();
+    try {
+      const res = await fetch('/api/agent/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: $('session').value.trim() || 'web-1', message }),
+      });
+      const data = await res.json();
+      $('raw').textContent = JSON.stringify(data, null, 2);
+
+      if (!res.ok) {
+        $('answer').innerHTML = '<span style="color:var(--err)">HTTP ' + res.status + ': ' + esc(data.detail || data.error) + '</span>';
+        return;
+      }
+      $('answer').textContent = data.answer || '(空回答)';
+      renderStats(data);
+      renderSteps(data.steps);
+    } catch (e) {
+      $('answer').innerHTML = '<span style="color:var(--err)">请求失败：' + esc(e.message) + '</span>';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '发送 (POST /api/agent/run)   ' + Math.round(performance.now() - t0) + ' ms';
+    }
+  }
+
+  $('send').addEventListener('click', run);
+  $('message').addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') run();
+  });
+
+  $('clear').addEventListener('click', async () => {
+    const sid = $('session').value.trim() || 'web-1';
+    await fetch('/api/agent/sessions/' + encodeURIComponent(sid), { method: 'DELETE' });
+    $('answer').innerHTML = '<span class="empty">已清空 session: ' + esc(sid) + '</span>';
+    $('steps').innerHTML = '';
+    $('stats').innerHTML = '';
+    $('raw').textContent = '';
+  });
+
+  $('tools').addEventListener('click', async () => {
+    const tools = await (await fetch('/api/agent/tools')).json();
+    $('raw').textContent = JSON.stringify(tools, null, 2);
+    $('answer').innerHTML = '<span class="empty">工具 Schema 已输出到下方「原始 JSON」</span>';
+  });
+
+  // 技能：展示当前内存快照 + 一键重扫磁盘（POST，因为会改服务端状态）
+  async function refreshSkills(prefix) {
+    try {
+      const d = await (await fetch('/api/skill/list')).json();
+      const names = (d.skills || []).map((s) => s.name + '(' + s.bodyChars + '字)').join(', ');
+      $('skillMsg').innerHTML = (prefix || '') + 'skills(' + d.count + '): ' + esc(names || '无');
+    } catch (e) {
+      $('skillMsg').innerHTML = '<span style="color:var(--err)">技能列表读取失败：' + esc(e.message) + '</span>';
+    }
+  }
+
+  $('reload').addEventListener('click', async () => {
+    const btn = $('reload');
+    btn.disabled = true;
+    btn.textContent = '重载中…';
+    try {
+      const res = await fetch('/api/skill/reload', { method: 'POST' });
+      const d = await res.json();
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      $('skillMsg').innerHTML = '<span style="color:var(--ok)">已重载 ' + d.count + ' 个</span> · '
+        + esc((d.skills || []).join(', ') || '无');
+    } catch (e) {
+      $('skillMsg').innerHTML = '<span style="color:var(--err)">重载失败：' + esc(e.message)
+        + '（服务没起来，或改了 skill 但没重新编译）</span>';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '重载技能';
+    }
+  });
+
+  loadInfo();
+  refreshSkills();
+</script>
+</body>
+</html>

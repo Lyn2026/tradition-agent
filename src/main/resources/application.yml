@@ -1,0 +1,92 @@
+server:
+  port: 8088
+
+logging:
+  level:
+    local.tradition: INFO
+
+agent:
+  # 模型接入协议，两个 LlmClient 实现靠它互斥装配：
+  #   ollama = 本地 /api/chat 原生协议（默认，think / num_ctx 等私有字段只有它认）
+  #   openai = /chat/completions 协议，智谱 GLM、各类兼容网关都用这个
+  provider: ollama
+  # Ollama 原生端点；切 openai 时改成 https://open.bigmodel.cn/api/paas/v4
+  base-url: http://127.0.0.1:11434
+  model: nanbeige-agent
+  # 仅 provider=openai 用；留空则回落到环境变量 ZHIPU_API_KEY / OPENAI_API_KEY / GLM_API_KEY
+  api-key: ${ZHIPU_API_KEY:}
+  # 1.0 是官方对 agent/工具场景的推荐值，但实测在 3B 上调稳不住：
+  # 同一个 prompt 连跑几次，slides 结构时好时坏（一次 7 行规整、一次只吐 1 行），
+  # 预览还出现过整页只有一个"1"当标题的情况。0.7 收敛一些，代价是措辞没那么活。
+  temperature: 0.7
+  # 关掉思考链，直接出决策（Nanbeige 上必须显式关，否则会吐推理过程）
+  think: false
+  num-ctx: 40960
+  # 工具结果指针化：可重取的工具（read_file / list_dir）结果在后续轮次换成指针。
+  # 实测一条 32000 字符的 read_file 结果 = 17479 tokens（占 40960 的 42.7%），
+  # 换指针后约 30 tokens，且无信息损失——文件还在磁盘上，重读 1ms。
+  # pointer-keep-recent 必须 >=1：当轮模型正要拿这条结果做决策。
+  pointer-min-chars: 1200
+  pointer-keep-recent: 1
+  # 记忆四层：锚点（第 1 条 user，永不淘汰）+ 结构化摘要（已完成/事实/失败/产物）
+  #          + 最近原文（按字符预算淘汰，不按条数）+ 工具结果指针。
+  # 不再用"16 条消息"：16 条可以是 2400 tokens 也可以是 22000 tokens，全看用户贴多长。
+  memory-recent-max-chars: 8000
+  memory-anchor-max-chars: 2000
+  # 熔断三重闸门：轮数 / 墙钟 / token，任一触发都会收尾并返回 finishReason
+  max-steps: 8
+  time-budget: 20m
+  token-budget: 60000
+  request-timeout: 5m
+  # 记忆窗口：保留最近 N 条 user/assistant 消息
+  history-window: 16
+  # 工具沙箱根目录，文件类工具不得越界
+  workspace-root: D:/nanbeige-model/agents/traditionagent/workspace
+  # 技能目录：每个子目录一份 SKILL.md（只读，可被 load_skill 注入）
+  skills-root: D:/nanbeige-model/agents/traditionagent/skills
+  # 单个技能正文注入上限（字符）。8000 字符 ≈ 4400 tokens，占 40960 窗口 10.7%。
+  # 超了截断而不是报错，但截断=永久丢后半段规则，所以长技能请拆 references/ 按需读。
+  skill-body-limit: 8000
+  # 产物输出目录：generate_pptx 这类"交付物"写这里，与 workspace 分开。
+  # 放一起的后果是模型清理工作区时会把交付物一起删掉。
+  output-root: D:/nanbeige-model/output
+  # PPTX 模板：留空走代码内置版式；填了就用这份模板当壳，只替换文字、保留全部设计。
+  # 页号从 1 开始，必须和模板实际页序对齐——配错会把目录页当内容页，整份结构就乱。
+  ppt-template: skills/build-ppt-for-reports/references/template/简约商务.pptx
+  ppt-cover-page: 1
+  ppt-toc-page: 2
+  ppt-content-pages: "4,5,6,7"
+  ppt-ending-page: 20
+  # PPT 生成路线开关（改这一项就够，重启生效）：
+  #   tool  = 调内置工具 generate_pptx，Java 侧打开模板、只替换文字（默认，稳）
+  #   model = 摘掉 generate_pptx，技能换成 SKILL.model.md，让模型自己写脚本套同一份模板
+  # 两条路线共用上面的 ppt-template 和 output-root，数据源同一个 md 文件，可以直接对比产物。
+  ppt-mode: tool
+  # 技能加载路由（默认走通用做法）：
+  #   model = 只靠模型自主选择加载 + 用户 @技能名 显式点名。通用 agent 的标准行为，接任何模型都适用。
+  #   auto  = 【可选旁路，默认关闭】额外启用 SKILL.md 里的 triggers 关键词预加载。
+  #           这是给弱模型的兜底，属于本地适配层，不是通用方案。要用再改成 auto。
+  skill-routing: model
+  system-prompt: classpath:prompts/system.txt
+
+  # MCP 客户端：工具以 mcp_<name>__<tool> 挂进 ToolRegistry
+  # 两种接法二选一：url（Streamable HTTP，连已在跑的服务） / command+args（stdio，拉子进程）
+  mcp:
+    enabled: true
+    servers:
+      # Streamable HTTP：server 必须先起，agent 不再管它的进程
+      #   java -jar mcp-server/target/mcp-http-server.jar
+      - name: demo
+        url: http://127.0.0.1:8107/mcp
+        # 单次 tools/call 上限，超时当作工具失败回填给模型
+        timeout: 30s
+
+      # 想切回 stdio 就注释掉上面那段，换成这个（agent 自己拉子进程，不用先起 server）
+      # - name: demo
+      #   command: java
+      #   args:
+      #     - -Dfile.encoding=UTF-8
+      #     - -jar
+      #     - D:/nanbeige-model/agents/traditionagent/mcp-server/target/mcp-http-server.jar
+      #     - stdio
+      #   timeout: 30s

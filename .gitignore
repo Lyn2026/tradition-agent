@@ -1,0 +1,10 @@
+target/
+.idea/
+*.iml
+run.log
+run.err.log
+workspace/
+
+# 运行日志与 IDE 运行配置
+*.log
+.run/

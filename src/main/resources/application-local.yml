@@ -1,0 +1,22 @@
+> 本地跨进程调试专用 profile：让 agent 拉起的 mcp-server 子进程带上 JDWP，IDEA 用
+> "McpServer Debug (5005)" 这个 Remote 配置 attach 上去，就能在 Server.java 里打断点。
+>
+> 启动方式：IDEA 里跑 "TraditionAgent MCP-Debug (8088)"，或命令行
+>   java -jar target/tradition-agent.jar --spring.profiles.active=local
+>
+> suspend 必须是 n。改成 y 会死锁：agent 在 initialize 上等服务端响应，
+> 服务端起在等调试器连上来，双方互等，请求永远挂住。
+
+agent:
+  mcp:
+    enabled: true
+    servers:
+      - name: demo
+        command: java
+        args:
+          - -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005
+          - -Dfile.encoding=UTF-8
+          - -jar
+          - D:/nanbeige-model/agents/traditionagent/mcp-server/target/mcp-stdio-server.jar
+        # 调试时请求会被断点挂住，超时给宽一点，否则工具会被判失败
+        timeout: 300s
