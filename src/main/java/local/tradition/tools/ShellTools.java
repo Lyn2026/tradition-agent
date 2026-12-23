@@ -87,8 +87,10 @@ public class ShellTools {
             System.arraycopy(payload, 0, withBom, UTF8_BOM.length, payload.length);
             Files.write(script, withBom);
 
+            // 用绝对路径起 powershell：相对名会被父进程 PATH 决定，
+            // PATH 缺 WindowsPowerShell\v1.0 时 CreateProcess error=2（见 SysExe 注释）
             ProcessBuilder pb = new ProcessBuilder(
-                    "powershell.exe", "-NoProfile", "-NonInteractive",
+                    SysExe.powershell(), "-NoProfile", "-NonInteractive",
                     "-ExecutionPolicy", "Bypass", "-File", script.toString());
             pb.directory(fileTools.root().toFile());
             pb.redirectErrorStream(true);

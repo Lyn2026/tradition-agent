@@ -208,10 +208,21 @@ public class ToolRegistry {
             return stringify(result);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
-            return "ERROR: " + cause.getClass().getSimpleName() + ": " + cause.getMessage();
+            // 必须带上工具名和"模型实际传进来的参数"：只给异常类名和 message 时，
+            // 模型知道"错了"，但不知道"是哪次调用、传了什么错的"。
+            // 实测一次 read_file 报"文件不存在"后，模型下一轮才靠猜换成 list_dir。
+            return "ERROR: " + name + "(" + argsPreview(argumentsJson) + ") "
+                    + cause.getClass().getSimpleName() + ": " + cause.getMessage();
         } catch (Exception e) {
-            return "ERROR: 工具调用失败：" + e.getMessage();
+            return "ERROR: 工具调用失败 " + name + ": " + e.getMessage();
         }
+    }
+
+    /** 参数预览：进 ERROR 文案前折叠空白并截断，避免一条巨长参数把上下文吃掉。 */
+    private static String argsPreview(String argumentsJson) {
+        if (argumentsJson == null || argumentsJson.isBlank()) return "";
+        String flat = argumentsJson.replaceAll("\\s+", " ").strip();
+        return flat.length() > 120 ? flat.substring(0, 120) + "…" : flat;
     }
 
     // ---------------- 类型映射与转换 ----------------

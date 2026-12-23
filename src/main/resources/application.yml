@@ -50,9 +50,13 @@ agent:
   # 产物输出目录：generate_pptx 这类"交付物"写这里，与 workspace 分开。
   # 放一起的后果是模型清理工作区时会把交付物一起删掉。
   output-root: D:/nanbeige-model/output
-  # PPTX 模板：留空走代码内置版式；填了就用这份模板当壳，只替换文字、保留全部设计。
-  # 页号从 1 开始，必须和模板实际页序对齐——配错会把目录页当内容页，整份结构就乱。
-  ppt-template: skills/build-ppt-for-reports/references/template/简约商务.pptx
+  # PPTX 模板：留空 = 走代码内置版式（当前就是留空）。
+  # 曾经填的是 skills/build-ppt-for-reports/references/template/简约商务.pptx，2026-12-22 按用户要求下线：
+  # 套模板要"只换文字不重建"，模型实际只会把它复制一遍、占位语一个字没改（t10 实测），
+  # 与其让产物看起来像成品、其实没内容，不如从零建稿，让判定器一眼看出成没成。
+  # 要恢复模板：把文件放回 references/template/，这里填相对路径，并按模板实际页序校对下面四个页号。
+  ppt-template: ""
+  # 下面四个页号只在"填了 ppt-template"时有意义，留空时被忽略。
   ppt-cover-page: 1
   ppt-toc-page: 2
   ppt-content-pages: "4,5,6,7"
@@ -80,6 +84,10 @@ agent:
         url: http://127.0.0.1:8107/mcp
         # 单次 tools/call 上限，超时当作工具失败回填给模型
         timeout: 30s
+spring:
+  mvc:
+    async:
+      request-timeout: 31m     # 必须 > SseSession 的 30m
 
       # 想切回 stdio 就注释掉上面那段，换成这个（agent 自己拉子进程，不用先起 server）
       # - name: demo
@@ -90,3 +98,22 @@ agent:
       #     - D:/nanbeige-model/agents/traditionagent/mcp-server/target/mcp-http-server.jar
       #     - stdio
       #   timeout: 30s
+
+      # ── context-mode（2026-12-22 实测过，故意注释着不启用）─────────────────────
+      # 装在哪：D:/nanbeige-model/tools/context-mode，用 Node 26（C:\Program Files\nodejs）
+      #        跑 npm i context-mode，当前 2.2.23；它要求 node >= 24.15，Node 22 会挂。
+      # 实测结果：协议层能接（stdio 425ms 连上，9 个工具挂成 mcp_cm__ctx_*）；
+      #          但它的 server 要求"受支持的 host 身份"，不加 --agent 时每次 tools/call
+      #          都返回 "Project source --agent is missing"，工具等于不可用。
+      #          加 --agent claude-code 能跑通（ctx_execute 返回 "exit 0 · 15 B"），
+      #          代价是它按 Claude Code 的目录约定建库、记统计，身份是冒充的。
+      #          另外这 9 个工具 schema 合计 7402 B，本地 9 个才 4280 B，
+      #          顶上去将近翻三倍，3B 在 18 个工具里基本选不动。
+      # 结论：当学习用的对照组留着，别开。想开就解开下面这几行。
+      # - name: cm
+      #   command: C:\Program Files\nodejs\node.exe
+      #   args:
+      #     - D:/nanbeige-model/tools/context-mode/node_modules/context-mode/server.mjs
+      #     - --agent
+      #     - claude-code
+      #   timeout: 60s

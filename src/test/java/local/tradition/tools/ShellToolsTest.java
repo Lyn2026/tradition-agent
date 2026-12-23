@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -64,5 +66,30 @@ class ShellToolsTest {
     void pureCmdletScriptIsNotError() {
         String out = tools().runShell("$x = 1 + 1\nWrite-Output $x");
         assertTrue(out.startsWith("exit=0"), "实际返回：" + out);
+    }
+
+    @Test
+    @DisplayName("cmdlet 跟在原生命令后面不会冲掉退出码：崩了之后 echo ok 仍然报 ERROR")
+    void cmdletDoesNotResetExitCode() throws Exception {
+        Path py = tmp.resolve("boom.py");
+        Files.writeString(py, "raise RuntimeError('boom')\n", StandardCharsets.UTF_8);
+        // 实测：echo 是 Write-Output 的别名（cmdlet），它不会改写 $LASTEXITCODE，
+        // 所以 `python x.py; echo ok` 依然带着 python 的失败码。
+        String out = tools().runShell("python \"" + py + "\"; echo ok");
+        assertTrue(out.startsWith("ERROR: exit=1"), "实际返回：" + out);
+        assertTrue(out.contains("RuntimeError"), "真正的错误要留在尾部：" + out);
+    }
+
+    @Test
+    @DisplayName("残余风险：后面再调一个成功的原生命令，退出码会被覆盖（钉住已知缺陷）")
+    void nativeCommandAfterCrashMasksExitCode() throws Exception {
+        Path py = tmp.resolve("boom.py");
+        Files.writeString(py, "raise RuntimeError('boom')\n", StandardCharsets.UTF_8);
+        // 这是唯一会漏掉的写法：`cmd /c exit 0` 也是原生进程，它成功后 $LASTEXITCODE 被改成 0。
+        // 断言"它现在识别不出来"，不是断言它正确——想兜住只能靠文本特征，而那个必然误判。
+        String out = tools().runShell("python \"" + py + "\"; cmd /c exit 0");
+        assertTrue(out.startsWith("exit=0"), "已知缺陷：这种情况会被当成成功。实际：" + out);
+        assertTrue(out.contains("Traceback") || out.contains("RuntimeError"),
+                "错误文本仍在输出里，只是没被判定为失败：" + out);
     }
 }
