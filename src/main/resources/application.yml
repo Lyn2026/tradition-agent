@@ -6,6 +6,7 @@ logging:
     local.tradition: INFO
 
 agent:
+  approval-mode: ask
   # 模型接入协议，两个 LlmClient 实现靠它互斥装配：
   #   ollama = 本地 /api/chat 原生协议（默认，think / num_ctx 等私有字段只有它认）
   #   openai = /chat/completions 协议，智谱 GLM、各类兼容网关都用这个

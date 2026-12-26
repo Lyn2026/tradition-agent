@@ -30,7 +30,7 @@ class ConversationMemoryTest {
                 // 模板相关：本测试不关心，留空 = 走内置版式
                 "", 0, 0, "", 0,
                 // PPT 路线：默认 tool；模型接入：默认 ollama、无 key；技能档位：由 ppt-mode 推导
-                "tool", "ollama", "", "");
+                "tool", "ollama", "", "", "ask");
     }
 
     private static String text(int n) {

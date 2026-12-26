@@ -28,7 +28,7 @@ class PptToolsTest {
                 null, null, null, null, 0, 0, 0, 0, tmp.toString(), 0,
                 "", 0, 0, "", 0,
                 // PPT 路线默认 tool；模型接入默认 ollama、无 key；技能档位由 ppt-mode 推导
-                "tool", "ollama", "", "");
+                "tool", "ollama", "", "", "ask");
         return new PptTools(props, new TemplatePptWriter());
     }
 

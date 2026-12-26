@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import local.tradition.config.AgentProperties;
 import local.tradition.tool.AgentTool;
 import local.tradition.tool.ToolParam;
+import local.tradition.tool.ToolSideEffect;
 import org.apache.poi.sl.usermodel.ShapeType;
 import org.apache.poi.sl.usermodel.TextParagraph.TextAlign;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
@@ -79,6 +80,7 @@ public class PptTools {
     }
 
     @AgentTool(name = "generate_pptx",
+            sideEffect= ToolSideEffect.WRITE,
             description = "生成 .pptx 演示文稿文件并保存到磁盘，返回文件绝对路径。"
                     + "用户要求做 PPT / 汇报材料 / 演示文稿时，必须调用本工具，"
                     + "禁止用 run_shell 或自己写代码生成。只需给出标题和每页要点。")

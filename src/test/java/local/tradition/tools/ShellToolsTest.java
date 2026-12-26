@@ -32,7 +32,7 @@ class ShellToolsTest {
         AgentProperties props = new AgentProperties(null, null, 0, false, 0, 0, null, 0, null, 0,
                 tmp.toString(), tmp.toString(), null, null, 0, 0, 0, 0, tmp.toString(), 0,
                 "", 0, 0, "", 0,
-                "tool", "ollama", "", "");
+                "tool", "ollama", "", "", "ask");
         return new ShellTools(new FileTools(props));
     }
 

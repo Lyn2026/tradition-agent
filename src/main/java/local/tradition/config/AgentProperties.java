@@ -74,7 +74,8 @@ public record AgentProperties(
          *   <li>其它值 —— 当作档位名，找 SKILL.&lt;值&gt;.md</li>
          * </ul>
          */
-        String skillVariant
+        String skillVariant,
+        String approvalMode
 ) {
     public AgentProperties {
         baseUrl = (baseUrl == null || baseUrl.isBlank()) ? "http://127.0.0.1:11434" : baseUrl;
@@ -129,6 +130,8 @@ public record AgentProperties(
         // 而不是启动即失败——否则只想跑本地模型的人会被一个用不到的 key 拦住启动。
         apiKey = resolveKey(apiKey);
         skillVariant = skillVariant == null ? "" : skillVariant.strip().toLowerCase();
+             approvalMode = (approvalMode == null || approvalMode.isBlank())
+                     ? "ask" : approvalMode.strip().toLowerCase();
     }
 
     private static String resolveKey(String fromConfig) {

@@ -3,6 +3,7 @@ package local.tradition.tools;
 import local.tradition.config.AgentProperties;
 import local.tradition.tool.AgentTool;
 import local.tradition.tool.ToolParam;
+import local.tradition.tool.ToolSideEffect;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -42,7 +43,7 @@ public class FileTools {
         }
     }
 
-    @AgentTool(name = "list_dir",
+    @AgentTool(name = "list_dir", sideEffect= ToolSideEffect.READ,
             description = "列出目录下的文件和子目录。路径可写相对路径（相对工作区根目录）。用于了解工作区里有什么。")
     public String listDir(@ToolParam("目录路径，如 . 或 src/main") String path) {
         Path dir = resolveRead(path);
@@ -69,6 +70,7 @@ public class FileTools {
     }
 
     @AgentTool(name = "read_file",
+            sideEffect= ToolSideEffect.READ,
             description = """
                     读取文本文件的指定行范围（UTF-8）。默认只读前 150 行，返回里会写明总行数和从哪里继续。
                     文件很长时不要一次读完：先读开头，再用 offset 跳到需要的段落。
@@ -142,6 +144,7 @@ public class FileTools {
     }
 
     @AgentTool(name = "write_file",
+            sideEffect= ToolSideEffect.WRITE,
             description = "把内容写入文本文件（UTF-8），父目录不存在会自动创建，文件已存在则整体覆盖。")
     public String writeFile(
             @ToolParam("文件路径，可写相对路径（相对工作区根目录）") String path,
@@ -150,7 +153,10 @@ public class FileTools {
         try {
             if (file.getParent() != null) Files.createDirectories(file.getParent());
             Files.writeString(file, content == null ? "" : content, StandardCharsets.UTF_8);
-            return "已写入 " + root.relativize(file) + "（" + Files.size(file) + " B）";
+            // F2：以前只回 root.relativize(file)，它会显示成 "workspace\step3\a.txt"，
+            // 看着像"根目录下的 step3"，实际是"根目录下再套一层 workspace"。审批时人要核对
+            // "到底写到哪了"，这种文案等于让人确认一句他自己也不确定的话。绝对路径没有歧义。
+            return "已写入 " + file + "（" + Files.size(file) + " B；相对工作区 " + root.relativize(file) + "）";
         } catch (IOException e) {
             throw new IllegalStateException("写文件失败：" + e.getMessage(), e);
         }
@@ -160,18 +166,34 @@ public class FileTools {
     private Path resolve(String raw) {
         if (raw == null || raw.isBlank()) raw = ".";
         Path p = Paths.get(raw);
-        Path abs = (p.isAbsolute() ? p : root.resolve(p)).toAbsolutePath().normalize();
+        Path abs = (p.isAbsolute() ? p : root.resolve(stripRedundantRoot(p))).toAbsolutePath().normalize();
         if (!abs.startsWith(root)) {
             throw new SecurityException("路径越界，工作区根目录是 " + root);
         }
         return abs;
     }
 
+    /**
+     * 剥掉"首段与工作区根目录同名"的那一层。
+     *
+     * <p>F2（真机踩到）：系统提示里告诉模型"工作区根目录 = …\traditionagent\workspace"，
+     * 于是模型给的是 "workspace/step3/a.txt"。直接 root.resolve 就落成
+     * workspace\workspace\step3\a.txt —— 文件写到了没人会去看的地方，而工具回执还像在根下。
+     * 这里只剥一次、只对相对路径、且要求剥完还剩内容（"workspace" 这种单段路径是合法的目录名，不动它）。
+     */
+    private Path stripRedundantRoot(Path rel) {
+        Path name = root.getFileName();
+        if (name == null || rel.getNameCount() < 2) return rel;
+        if (!rel.getName(0).toString().equalsIgnoreCase(name.toString())) return rel;
+        Path stripped = rel.subpath(1, rel.getNameCount());
+        return stripped.getNameCount() == 0 ? rel : stripped;
+    }
+
     /** 读操作：工作区 + 技能目录都放行，其余一律拒绝。 */
     private Path resolveRead(String raw) {
         if (raw == null || raw.isBlank()) raw = ".";
         Path p = Paths.get(raw);
-        Path abs = (p.isAbsolute() ? p : root.resolve(p)).toAbsolutePath().normalize();
+        Path abs = (p.isAbsolute() ? p : root.resolve(stripRedundantRoot(p))).toAbsolutePath().normalize();
         if (abs.startsWith(root) || abs.startsWith(skillsRoot)) {
             return abs;
         }

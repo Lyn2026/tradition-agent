@@ -2,6 +2,7 @@ package local.tradition.tools;
 
 import local.tradition.tool.AgentTool;
 import local.tradition.tool.ToolParam;
+import local.tradition.tool.ToolSideEffect;
 import org.springframework.stereotype.Component;
 
 import java.io.InputStream;
@@ -58,6 +59,7 @@ public class ShellTools {
     }
 
     @AgentTool(name = "run_shell",
+            sideEffect= ToolSideEffect.EXEC,
             description = "在工作区目录执行一段 PowerShell 脚本并返回输出（stdout+stderr 合并，60 秒超时）。"
                     + "输出超过 4000 字符时保留首 2600 + 末 1200 字符，中间省略；超过 4MB 会停止读取并终止命令。"
                     + "用于目录统计、批量文件处理、运行脚本等。要看大量文本请让命令写入文件，再用 read_file 分段读。")

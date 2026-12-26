@@ -18,4 +18,6 @@ public @interface AgentTool {
 
     /** 给模型看的能力说明，写清楚"做什么 + 什么时候用"。 */
     String description();
+
+    ToolSideEffect sideEffect() default ToolSideEffect.NONE;
 }

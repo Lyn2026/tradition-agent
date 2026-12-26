@@ -1,5 +1,7 @@
 package local.tradition.agent;
 
+import local.tradition.util.Texts;
+
 import java.util.List;
 
 /**
@@ -57,6 +59,24 @@ public record AgentResult(
             int reasoningTokens){
         public TraceStep(int step, String kind, String name, String input, String output, long latencyMs) {
             this(step, kind, name, input, output, latencyMs, null,0,0,0,0);
+        }
+
+        /**
+         * 工具步骤。11 个位置参数里有 5 个永远是 0/null，直接在调用点写就是每次都在重复
+         * ——以前 3 个调用点各抄一遍，抄错一次就是"工具耗时显示成 0"。
+         *
+         * @param argsJson 工具参数；续跑时日志没存参数，传 null 即可
+         */
+        public static TraceStep tool(int turn, String name, String argsJson, String output, long costMs, String source) {
+            String out = output == null ? "" : output;
+            return new TraceStep(turn, "tool", name, Texts.preview(argsJson), Texts.preview(out),
+                    costMs, source, out.length(), 0, 0, 0);
+        }
+
+        /** 技能步骤。step=0 表示"模型还没开始就发生的动作"。 */
+        public static TraceStep skill(String name, String reason, String body) {
+            String b = body == null ? "" : body;
+            return new TraceStep(0, "skill", name, reason, Texts.preview(b), 0L, null, b.length(), 0, 0, 0);
         }
     }
 }

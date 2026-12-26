@@ -3,19 +3,17 @@ package local.tradition.tool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import local.tradition.llm.ToolSpec;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * 工具注册表：启动时扫描所有 Spring bean 上的 @AgentTool 方法，
@@ -57,6 +55,7 @@ public class ToolRegistry {
             register(bean);
         }
         applyPptMode(props.pptMode());
+        warnUnlabeledSideEffects();
         log.info("已注册工具 {} 个：{}", bindings.size(), bindings.keySet());
     }
 
@@ -73,6 +72,7 @@ public class ToolRegistry {
         Binding removed = bindings.remove("generate_pptx");
         log.info("ppt-mode=model：{} 已从工具表摘除，PPT 改由模型自己写脚本生成",
                 removed == null ? "（generate_pptx 本就不存在）" : "generate_pptx");
+        warnUnlabeledSideEffects();
     }
 
     private void register(Object bean) {
@@ -217,7 +217,43 @@ public class ToolRegistry {
             return "ERROR: 工具调用失败 " + name + ": " + e.getMessage();
         }
     }
+    public ToolSideEffect sideEffect(String name) {
+        // TODO(你)：
+        Binding binding = bindings.get(name);
+        ToolSideEffect toolSideEffect = null;
+        if(binding != null) {
+            AgentTool annotation = (AgentTool) binding.method.getAnnotation(AgentTool.class);
+            toolSideEffect = annotation.sideEffect();
+        }
+        return externals.containsKey(name) ? ToolSideEffect.EXEC : toolSideEffect;
+    }
 
+    /** 名字一看就会改磁盘/执行命令的工具。漏标时至少要能被告警捞出来。 */
+    private static final Set<String> SUSPECT_SIDE_EFFECTS =
+            Set.of("run_shell", "run_cmd", "write_file", "delete_file", "generate_pptx");
+
+    /**
+     * 启动期体检：名字看起来有副作用、却没显式声明 sideEffect 的工具。
+     *
+     * <p>判据是 sideEffect() == NONE，不是 == null：注解属性有默认值，永远不为 null，
+     * 用 null 判断等于永不告警（这是个很安静的坑）。
+     *
+     * <p>只 WARN 不 fail-fast：一个注解不该拦住"先把服务起来"。但必须 WARN 到显眼——
+     * 忘标的工具在 ask 模式下等于自动获得写权限，审批会从它身上漏过去。
+     */
+    private void warnUnlabeledSideEffects() {
+        List<String> unlabeled = new ArrayList<>();
+        for (Map.Entry<String, Binding> e : bindings.entrySet()) {
+            String name = e.getKey();
+            if (!name.startsWith("run_") && !SUSPECT_SIDE_EFFECTS.contains(name)) continue;
+            if (e.getValue().method.getAnnotation(AgentTool.class).sideEffect() == ToolSideEffect.NONE) {
+                unlabeled.add(name);
+            }
+        }
+        if (!unlabeled.isEmpty()) {
+            log.warn("这些工具有副作用但没标 @AgentTool(sideEffect=...)，ask 模式下会被当零风险放行：{}", unlabeled);
+        }
+    }
     /** 参数预览：进 ERROR 文案前折叠空白并截断，避免一条巨长参数把上下文吃掉。 */
     private static String argsPreview(String argumentsJson) {
         if (argumentsJson == null || argumentsJson.isBlank()) return "";

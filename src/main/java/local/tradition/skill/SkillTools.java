@@ -3,6 +3,7 @@ package local.tradition.skill;
 import local.tradition.agent.RunContext;
 import local.tradition.tool.AgentTool;
 import local.tradition.tool.ToolParam;
+import local.tradition.tool.ToolSideEffect;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,7 @@ public class SkillTools {
     }
 
     @AgentTool(name = "list_skills",
+            sideEffect = ToolSideEffect.READ,
             description = "列出当前可用的技能（名称 + 一句话说明）。当任务涉及特定格式、行业规范或固定流程时，先调用它看看有没有对应技能。")
     public String listSkills() {
         if (registry.all().isEmpty()) {
@@ -50,6 +52,7 @@ public class SkillTools {
     }
 
     @AgentTool(name = "load_skill",
+            sideEffect = ToolSideEffect.READ,
             description = "按名称加载一个技能的完整规则，加载后必须严格按其中的格式与步骤执行。同一技能不要重复加载。")
     public String loadSkill(@ToolParam("技能名称，必须来自 list_skills 的输出") String name) {
         if (name == null || name.isBlank()) {
